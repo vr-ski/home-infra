@@ -38,16 +38,34 @@
       ansible.builtin.command:
         cmd: "iocage snapshot {{ jail_name }} -n {{ ha_snapshot_name }}"
 
-    - name: Stop Home Assistant
+    - name: Stop HA service
       ansible.builtin.command:
         cmd: "iocage exec {{ jail_name }} service homeassistant stop"
+      register: ha_stop
+      failed_when: >-
+        ha_stop.rc != 0 and
+        'not running' not in (ha_stop.stderr | default(''))
+      changed_when: ha_stop.rc == 0
+
+    - name: Get Home Assistant jail JID
+      ansible.builtin.command:
+        cmd: "iocage get -j {{ jail_name }}"
+      register: ha_jid
+      changed_when: false
+
+    - name: Upgrade pip
+      ansible.builtin.command:
+        cmd: >-
+          jexec -U  "{{ homeassistant_user }}" 
+                    "{{ ha_jid.stdout | trim }}" 
+                    {{ homeassistant_venv }}/bin/pip install --upgrade pip
 
     - name: Upgrade Home Assistant
       ansible.builtin.command:
         cmd: >-
-          iocage exec {{ jail_name }}
-          su {{ homeassistant_user }} -c
-          '{{ homeassistant_venv }}/bin/pip install --upgrade homeassistant'
+          jexec -U  "{{ homeassistant_user }}" 
+                    "{{ ha_jid.stdout | trim }}" 
+                    {{ homeassistant_venv }}/bin/pip install --upgrade homeassistant aioesphomeapi
 
     - name: Capture new Home Assistant version
       ansible.builtin.command:
